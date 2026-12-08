@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Project Americas</title>
+<style>
+  @font-face{font-family:BarlowCondensed;src:url("assets/fonts/barlow-condensed-500.woff2") format("woff2");font-weight:500;font-display:swap}
+  @font-face{font-family:KumbhSans;src:url("assets/fonts/kumbh-sans.woff2") format("woff2");font-weight:100 900;font-display:swap}
+  :root{
+    --accent:#e6a84a; --text:#f4f5f6;
+    --panel:rgba(22,27,31,.78); --line:rgba(255,255,255,.18);
+  }
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html{color-scheme:dark}
+  html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+  body{background:#9fc2cf;color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;user-select:none;-webkit-user-select:none}
+  #app,canvas{position:fixed;inset:0}
+  canvas{display:block;touch-action:none;cursor:grab}
+  canvas:active{cursor:grabbing}
+  body.pointer-locked canvas{cursor:none}
+
+  #fx-vignette{display:none}
+
+  /* Carregamento */
+  #loading{position:fixed;inset:0;z-index:100;overflow:hidden;background:#101619;color:#fff;
+    transition:opacity .5s ease,visibility .5s ease}
+  #loading.done{opacity:0;visibility:hidden;pointer-events:none}
+  #loading video,#loading .shade{position:absolute;inset:0;width:100%;height:100%}
+  #loading video{object-fit:cover;opacity:1}
+  #loading .shade{display:none}
+  #loading .progress{position:absolute;left:0;right:0;bottom:0;min-height:112px;padding:12px 24px 22px;
+    display:grid;grid-template-columns:1fr;align-content:center;row-gap:4px;background:transparent;color:#fff}
+  #loading .caption{display:flex;align-items:center;gap:10px;font:500 46px/1.05 BarlowCondensed,system-ui,sans-serif;
+    letter-spacing:.01em;text-transform:uppercase;-webkit-text-stroke:4px #000;paint-order:stroke fill}
+  #loading .caption .percent{font-variant-numeric:tabular-nums}
+  #loading .detail{margin-left:0;font:500 29px/1.1 KumbhSans,system-ui,sans-serif;
+    -webkit-text-stroke:3.4px #000;paint-order:stroke fill}
+  #loading .track{position:absolute;left:0;right:0;bottom:0;height:4px;background:rgba(255,255,255,.25);overflow:hidden}
+  #loading .fill{width:1%;height:100%;background:#fff;transition:width .24s ease-out}
+  @media(max-width:640px){#loading .progress{min-height:100px;padding:10px 14px 22px}#loading .caption{font-size:36px}#loading .detail{font-size:23px}}
+  /* ---------- Controles touch ---------- */
+  #stick{position:fixed;z-index:20;width:118px;height:118px;margin:-59px 0 0 -59px;display:none;pointer-events:none}
+  #stick.on{display:block}
+  #stick .base{position:absolute;inset:0;border-radius:50%;border:1.5px solid rgba(255,255,255,.4);
+    background:rgba(28,33,37,.42)}
+  #stick .knob{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px 0 0 -26px;border-radius:50%;
+    background:#e6a84a;box-shadow:0 4px 12px rgba(0,0,0,.25)}
+  .tbtn{display:none;position:fixed;z-index:20;align-items:center;justify-content:center;flex-direction:column;gap:2px;
+    border-radius:50%;border:1.5px solid rgba(255,255,255,.4);background:rgba(28,33,37,.6);color:#fff;
+    font-family:system-ui,sans-serif;font-weight:700;touch-action:none;pointer-events:auto;
+    transition:transform .1s,background .1s}
+  .tbtn em{font-style:normal;font-size:8px;letter-spacing:.2em;opacity:.75}
+  body.touch.playing .tbtn{display:flex}
+  .tbtn.active{transform:scale(.92);background:rgba(230,168,74,.65)}
+  #btn-jump{right:calc(20px + env(safe-area-inset-right));bottom:calc(96px + env(safe-area-inset-bottom));width:80px;height:80px;font-size:22px}
+  #btn-run {right:calc(114px + env(safe-area-inset-right));bottom:calc(26px + env(safe-area-inset-bottom));width:66px;height:66px;font-size:17px}
+
+  /* ---------- Finish setup screen ---------- */
+  #intro{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;
+    padding:8vw 9vw;color:#f6eef2;background:url("assets/images/back1.png") center/cover no-repeat;transition:opacity .35s}
+  #intro.hidden{opacity:0;pointer-events:none;visibility:hidden;transition:opacity .35s,visibility 0s .35s}
+  #intro .inner{width:min(760px,80vw);text-align:left}
+  #intro h1{font-family:BarlowCondensed,system-ui,sans-serif;font-weight:500;font-size:clamp(48px,6vw,78px);
+    line-height:1;color:#f7edf2;letter-spacing:.01em;text-transform:uppercase;padding-bottom:6px;border-bottom:1px solid rgba(255,255,255,.35)}
+  #intro .sub{margin:8px 0 0;font:500 1.5rem/1.7 KumbhSans,system-ui,sans-serif;color:#f7edf2;text-align:left;max-width:60ch;
+    -webkit-text-stroke:1px #000;paint-order:stroke fill;text-shadow:0 1px 2px #000}
+  .setup-actions{position:fixed;right:clamp(24px,5vw,72px);bottom:clamp(22px,4vh,42px);display:flex;align-items:center;gap:26px}
+  .setup-actions button{position:static;display:flex;align-items:center;gap:10px;transform:none;border:0;background:transparent;color:#fff;
+    font:500 1.85rem BarlowCondensed,system-ui,sans-serif;text-transform:uppercase;cursor:pointer;-webkit-text-stroke:4px #000;paint-order:stroke fill;text-shadow:0 1px 2px #000}
+  .setup-actions img{width:30px;height:30px;object-fit:contain;-webkit-text-stroke:0}
+  .setup-actions button:hover{filter:brightness(1.2)}
+  @media(max-width:640px){#intro{padding:9vw 7vw 90px}#intro .inner{width:100%}#intro h1{font-size:clamp(42px,10vw,64px)}#intro .sub{font-size:1.3rem;-webkit-text-stroke-width:1.5px}.setup-actions{right:calc(18px + env(safe-area-inset-right));bottom:calc(20px + env(safe-area-inset-bottom));gap:18px}.setup-actions button{font-size:1.6rem;-webkit-text-stroke-width:1px}}
+
+  /* Weapon wheel */
+  #weapon-wheel{position:fixed;inset:0;z-index:40;display:grid;place-items:center;background:rgba(0,0,0,.44);backdrop-filter:blur(17px) brightness(1.24) saturate(1.08);-webkit-backdrop-filter:blur(17px) brightness(1.24) saturate(1.08);isolation:isolate;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .12s,visibility .12s}
+  #weapon-wheel.open{opacity:1;visibility:visible;pointer-events:auto}
+  .wheel-panel{width:min(700px,96vw);height:min(620px,94vh);position:relative;z-index:1}
+  .weapon-wheel{position:absolute;inset:0;background:transparent}
+  .wheel-slot{position:absolute;left:var(--x);top:var(--y);width:clamp(112px,22vw,160px);height:clamp(76px,15.8vw,104px);display:grid;place-items:center;transform:translate(-50%,-50%);border:2px solid rgba(150,153,156,.82);border-radius:0;background:rgba(145,147,149,.26);backdrop-filter:blur(4px) brightness(1.08);-webkit-backdrop-filter:blur(4px) brightness(1.08);overflow:hidden;color:#f5f4f1;cursor:pointer}
+  .wheel-slot-1{--x:50%;--y:14%}.wheel-slot-2{--x:24%;--y:28%}.wheel-slot-3{--x:80%;--y:28%}.wheel-slot-4{--x:17%;--y:52%}.wheel-slot-5{--x:87%;--y:52%}.wheel-slot-6{--x:24%;--y:76%}.wheel-slot-7{--x:80%;--y:76%}.wheel-slot-8{--x:50%;--y:88%}
+  .wheel-slot::before,.wheel-slot::after{content:"";position:absolute;inset:0;background-position:center;background-repeat:no-repeat;background-size:100% 100%;pointer-events:none}
+  .wheel-slot::before{z-index:0;background-image:url("assets/tools/slot.png");opacity:.1;filter:blur(2px)}
+  .wheel-slot::after{z-index:2;background-image:url("assets/tools/slotsel.png");opacity:0}
+  .wheel-slot.selected::after{opacity:1}
+  .wheel-slot:not([data-wheel-preview="unarmed"]){background:rgba(145,147,149,.3);backdrop-filter:blur(4px) brightness(.96);-webkit-backdrop-filter:blur(4px) brightness(.96)}
+  .wheel-slot[data-wheel-preview="empty"]{border-color:rgba(65,68,70,.94)}
+  .wheel-slot[data-wheel-preview="unarmed"]{background:rgba(215,215,215,.34);backdrop-filter:blur(5px) brightness(1.22);-webkit-backdrop-filter:blur(5px) brightness(1.22)}
+  .wheel-slot:not([data-wheel-preview="unarmed"])::before{opacity:0}
+  .wheel-slot-item{position:relative;z-index:3;width:100%;height:100%;display:grid;place-items:center}.wheel-slot-icon{position:relative;z-index:3;width:64px;height:54px;overflow:visible;fill:#fff;filter:drop-shadow(0 1px 1px rgba(0,0,0,.35));object-fit:contain}.wheel-slot-count{display:none}
+  .wheel-slot-glow{position:absolute;z-index:1;width:92%;height:92%;object-fit:fill;opacity:0;pointer-events:none}.wheel-slot.selected[data-wheel-preview="unarmed"] .wheel-slot-glow{opacity:1}
+  .wheel-slot:not([data-wheel-preview="unarmed"]) .wheel-slot-icon{visibility:hidden}
+  .wheel-slot img.wheel-slot-icon{filter:drop-shadow(0 1px 1px rgba(0,0,0,.35))}
+  .wheel-description{position:absolute;left:50%;top:52%;width:190px;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;text-align:center;pointer-events:none;color:#fff;text-shadow:0 1px 1px rgba(0,0,0,.25)}
+  .wheel-title{font:600 25px/1.1 BarlowCondensed,system-ui,sans-serif;text-transform:uppercase}.wheel-subtitle{margin-top:7px;font:600 17px/1.1 BarlowCondensed,system-ui,sans-serif;text-transform:uppercase;color:rgba(255,255,255,.68)}
+  @media(max-width:520px){.wheel-panel{height:min(560px,92vh)}.wheel-slot{width:clamp(90px,24vw,125px);height:clamp(66px,17vw,88px)}.wheel-description{width:130px}.wheel-title{font-size:22px}.wheel-subtitle{font-size:15px}.wheel-slot-icon{width:52px;height:44px}}
+
+  #fatal{display:none;position:fixed;inset:0;z-index:99;align-items:center;justify-content:center;
+    background:#e8edf0;color:#172126;text-align:center;padding:24px;font-size:14px;line-height:1.7}
+</style>
+</head>
+<body>
+<div id="loading" role="status" aria-live="polite">
+  <video src="assets/images/loading-bg.mp4" autoplay muted loop playsinline preload="auto" aria-hidden="true"></video>
+  <div class="progress">
+    <div class="caption"><span>Carregando</span><span class="percent">(1%)</span></div>
+    <div class="detail">Preparando o mundo</div>
+    <div class="track" role="progressbar" aria-label="Carregando o jogo" aria-valuemin="0" aria-valuemax="100"><div class="fill"></div></div>
+  </div>
+</div>
+<script>
+window.__gameReady=false;
+window.__loadingDone=false;
+window.__loadingProgress=1;
+window.__loadingFill=()=>{
+  const fill=document.querySelector('#loading .fill');
+  const percent=document.querySelector('#loading .percent');
+  const track=document.querySelector('#loading .track');
+  if(fill)fill.style.width=window.__loadingProgress+'%';
+  if(percent)percent.textContent='('+Math.floor(window.__loadingProgress)+'%)';
+  if(track)track.setAttribute('aria-valuenow',String(Math.floor(window.__loadingProgress)));
+};
+window.__loadingStep=()=>{
+  if(window.__loadingDone)return;
+  const ceiling=window.__gameReady?99:94;
+  window.__loadingProgress=Math.min(ceiling,window.__loadingProgress+2+Math.random()*12);
+  window.__loadingFill();
+  setTimeout(window.__loadingStep,180+Math.random()*470);
+};
+setTimeout(window.__loadingStep,200);
+window.__finishLoading=()=>{
+  if(window.__gameReady)return;
+  window.__gameReady=true;
+  setTimeout(()=>{
+    window.__loadingDone=true;
+    window.__loadingProgress=100;window.__loadingFill();
+    setTimeout(()=>document.getElementById('loading')?.classList.add('done'),250);
+  },3000);
+};
+</script>
+<div id="app"></div>
+<div id="fx-vignette"></div>
+
+<!-- Controles touch -->
+<div id="stick"><div class="base"></div><div class="knob"></div></div>
+<button class="tbtn" id="btn-run" aria-label="Correr">»<em>CORRER</em></button>
+<button class="tbtn" id="btn-jump" aria-label="Pular">▲<em>PULAR</em></button>
+
+<!-- Tela inicial -->
+<div id="intro">
+  <div class="inner">
+    <h1>Finish Setup</h1>
+    <p class="sub">Use the controls to explore the world. Press A to continue when you are ready.</p>
+  </div>
+  <div class="setup-actions">
+    <button id="btn-start" type="button"><span>Continue</span><img src="assets/images/a-button.png" alt="A"></button>
+  </div>
+</div>
+<div id="fatal"><p>Your device does not support WebGL.<br>Try another browser or enable hardware acceleration.</p></div>
+<svg width="0" height="0" aria-hidden="true" style="position:fixed"><filter id="chromatic-aberration" x="-8%" y="-8%" width="116%" height="116%" color-interpolation-filters="sRGB">
+  <feColorMatrix in="SourceGraphic" type="matrix" values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0" result="red"/>
+  <feOffset in="red" dx="-4" dy="0" result="red-shift"/>
+  <feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0" result="green"/>
+  <feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0" result="blue"/>
+  <feOffset in="blue" dx="4" dy="0" result="blue-shift"/>
+  <feBlend in="red-shift" in2="green" mode="screen" result="rg"/><feBlend in="rg" in2="blue-shift" mode="screen"/>
+</filter></svg>
+<div id="weapon-wheel" aria-hidden="true">
+  <div class="wheel-panel">
+    <div class="weapon-wheel" data-weapon-wheel role="group" aria-label="Weapon wheel slots">
+    <button type="button" class="wheel-slot wheel-slot-1" style="--angle:0deg;--counter-angle:0deg" data-slot-title="EMPTY" data-slot-subtitle="NO WEAPON" data-wheel-preview="empty" aria-label="Empty weapon slot" aria-pressed="false"><span class="wheel-slot-item" aria-hidden="true"></span><span class="wheel-slot-count" aria-hidden="true"></span></button>
+    <button type="button" class="wheel-slot wheel-slot-2" style="--angle:45deg;--counter-angle:-45deg" data-slot-title="EMPTY" data-slot-subtitle="NO WEAPON" data-wheel-preview="empty" aria-label="Empty weapon slot" aria-pressed="false"><span class="wheel-slot-item" aria-hidden="true"></span><span class="wheel-slot-count" aria-hidden="true"></span></button>
+    <button type="button" class="wheel-slot wheel-slot-3" style="--angle:90deg;--counter-angle:-90deg" data-slot-title="EMPTY" data-slot-subtitle="NO WEAPON" data-wheel-preview="empty" aria-label="Empty weapon slot" aria-pressed="false"><span class="wheel-slot-item" aria-hidden="true"></span><span class="wheel-slot-count" aria-hidden="true"></span></button>
+    <button type="button" class="wheel-slot wheel-slot-4" style="--angle:135deg;--counter-angle:-135deg" data-slot-title="EMPTY" data-slot-subtitle="NO WEAPON" data-wheel-preview="empty" aria-label="Empty weapon slot" aria-pressed="false"><span class="wheel-slot-item" aria-hidden="true"></span><span class="wheel-slot-count" aria-hidden="true"></span></button>
+    <button type="button" class="wheel-slot wheel-slot-5 selected" style="--angle:180deg;--counter-angle:-180deg" data-slot-title="UNARMED" data-slot-subtitle="IN HAND" data-wheel-preview="unarmed" aria-label="Unarmed, in hand" aria-pressed="true"><span class="wheel-slot-item" aria-hidden="true"><img class="wheel-slot-glow" src="assets/tools/glow.png" alt="" draggable="false"><img class="wheel-slot-icon" src="assets/tools/hand.png" alt="" draggable="false"></span><span class="wheel-slot-count" aria-hidden="true">∞</span></button>
+    <button type="button" class="wheel-slot wheel-slot-6" style="--angle:225deg;--counter-angle:-225deg" data-slot-title="EMPTY" data-slot-subtitle="NO WEAPON" data-wheel-preview="empty" aria-label="Empty weapon slot" aria-pressed="false"><span class="wheel-slot-item" aria-hidden="true"></span><span class="wheel-slot-count" aria-hidden="true"></span></button>
+    <button type="button" class="wheel-slot wheel-slot-7" style="--angle:270deg;--counter-angle:-270deg" data-slot-title="EMPTY" data-slot-subtitle="NO WEAPON" data-wheel-preview="empty" aria-label="Empty weapon slot" aria-pressed="false"><span class="wheel-slot-item" aria-hidden="true"></span><span class="wheel-slot-count" aria-hidden="true"></span></button>
+    <button type="button" class="wheel-slot wheel-slot-8" style="--angle:315deg;--counter-angle:-315deg" data-slot-title="EMPTY" data-slot-subtitle="NO WEAPON" data-wheel-preview="empty" aria-label="Empty weapon slot" aria-pressed="false"><span class="wheel-slot-item" aria-hidden="true"></span><span class="wheel-slot-count" aria-hidden="true"></span></button>
+    <div class="wheel-description" aria-live="polite" aria-atomic="true"><span class="wheel-title" data-wheel-title>UNARMED</span><span class="wheel-subtitle" data-wheel-subtitle>IN HAND</span></div>
+    </div>
+  </div>
+</div>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { FBXLoader } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/FBXLoader.js';
+
+/* ================= utilidades ================= */
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const damp=(a,b,l,dt)=>a+(b-a)*(1-Math.exp(-l*dt));
+function dampAngle(a,b,l,dt){let d=(b-a)%(Math.PI*2);if(d>Math.PI)d-=Math.PI*2;if(d<-Math.PI)d+=Math.PI*2;return a+d*(1-Math.exp(-l*dt));}
+const isTouch=matchMedia('(pointer: coarse)').matches||'ontouchstart' in window;
+if(isTouch)document.body.classList.add('touch');
+document.addEventListener('gesturestart',e=>e.preventDefault());
+
+/* ================= renderer / cena ================= */
+let renderer;
+try{
+  renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
+}catch(e){document.getElementById('fatal').style.display='flex';window.__finishLoading?.();throw e;}
+renderer.setPixelRatio(Math.min(devicePixelRatio,isTouch?1.8:2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure=1.2;
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+document.getElementById('app').appendChild(renderer.domElement);
+const el=renderer.domElement;
+el.style.touchAction='none';
+el.addEventListener('contextmenu',e=>e.preventDefault());
+
+const scene=new THREE.Scene();
+scene.fog=new THREE.Fog(0xcfdde0,30,170); // névoa clara de dia
+const camera=new THREE.PerspectiveCamera(62,innerWidth/innerHeight,0.1,1500);
+
+/* ---- céu de dia (gradiente azul + sol alto) ---- */
+const sunDir=new THREE.Vector3(30,46,18).normalize();
+const sky=new THREE.Mesh(new THREE.SphereGeometry(1000,40,24),new THREE.ShaderMaterial({
+  side:THREE.BackSide,depthWrite:false,fog:false,
+  uniforms:{uSun:{value:sunDir}},
+  vertexShader:`varying vec3 vDir;void main(){vDir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  fragmentShader:`varying vec3 vDir;uniform vec3 uSun;
+    void main(){
+      vec3 d=normalize(vDir);float h=d.y;
+      vec3 zen=vec3(.16,.42,.78),mid=vec3(.42,.64,.84),hor=vec3(.84,.90,.93);
+      vec3 col=mix(mid,zen,smoothstep(.05,.65,max(h,0.)));
+      col=mix(col,hor,exp(-pow(max(h,0.)*7.,1.2))*.9);
+      float s=max(dot(d,uSun),0.);
+      col+=vec3(1.,.97,.88)*pow(s,60.)*.35;    // halo
+      col+=vec3(1.,.99,.92)*pow(s,350.)*2.4;   // disco solar
+      if(h<0.)col=mix(col,vec3(.78,.85,.88),smoothstep(0.,.12,-h));
+      gl_FragColor=vec4(col,1.);}`
+}));
+sky.renderOrder=-2;scene.add(sky);
+
+/* ---- luzes de dia ---- */
+scene.add(new THREE.HemisphereLight(0xe3f1ff,0xb4b7aa,1.45));
+const sun=new THREE.DirectionalLight(0xfff6e8,3.8);
+sun.castShadow=true;
+sun.shadow.mapSize.set(isTouch?1024:2048,isTouch?1024:2048);
+Object.assign(sun.shadow.camera,{left:-22,right:22,top:22,bottom:-22,near:1,far:90});
+sun.shadow.bias=-0.0006;
+scene.add(sun,sun.target);
+const fill=new THREE.DirectionalLight(0xd5e7f2,0.9);fill.position.set(-24,20,-30);scene.add(fill);
+
+/* ---- chão claro + grid (shader) ---- */
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(3000,3000),
+  new THREE.MeshStandardMaterial({color:0x9fa9a0,roughness:1}));
+ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+
+const cube=new THREE.Mesh(new THREE.BoxGeometry(1.5,1.5,1.5),
+  new THREE.MeshStandardMaterial({color:0x71808a,roughness:.8}));
+cube.position.set(0,.75,-5);cube.castShadow=true;cube.receiveShadow=true;scene.add(cube);
+
+/* ================= personagem (cápsula) — inalterado ================= */
+const player=new THREE.Group();scene.add(player);
+const body=new THREE.Group();player.add(body);
+const capsule=new THREE.Mesh(new THREE.CapsuleGeometry(.42,.85,8,24),
+  new THREE.MeshStandardMaterial({color:0xff6a3d,roughness:.45,metalness:.15}));
+capsule.position.y=.845;capsule.castShadow=true;body.add(capsule);
+const visorMat=new THREE.MeshStandardMaterial({color:0xffffff,emissive:0xffffff,emissiveIntensity:.35,roughness:.35,metalness:0});
+const visor=new THREE.Mesh(new THREE.BoxGeometry(.34,.1,.1),visorMat);
+visor.position.set(0,1.16,.36);body.add(visor); // indica a frente
+
+// FBX character and matching animation clips; the capsule stays as a fallback.
+const modelLoader=new FBXLoader();
+let modelMixer=null,modelActions={},activeModelAction=null,modelHead=null,headYaw=0;
+const loadFBX=path=>modelLoader.loadAsync(path);
+Promise.all([
+  loadFBX('assets/models/dummy.fbx'),
+  loadFBX('assets/models/idle.fbx'),
+  loadFBX('assets/models/walk.fbx'),
+  loadFBX('assets/models/run.fbx')
+]).then(([model,idleFBX,walkFBX,runFBX])=>{
+  model.updateMatrixWorld(true);
+  const bounds=new THREE.Box3().setFromObject(model),size=bounds.getSize(new THREE.Vector3());
+  if(!Number.isFinite(size.y)||size.y<=0)throw new Error('FBX character has invalid dimensions');
+  model.scale.setScalar(1.7/size.y);
+  model.updateMatrixWorld(true);
+  bounds.setFromObject(model);
+  const center=bounds.getCenter(new THREE.Vector3());
+  model.position.set(-center.x,-bounds.min.y,-center.z);
+  model.traverse(node=>{if(node.isMesh){node.castShadow=true;node.receiveShadow=true;}});
+  const bones=[];model.traverse(node=>{if(node.isBone&&/head/i.test(node.name))bones.push(node);});
+  modelHead=bones.find(node=>/head$/i.test(node.name))||bones[0]||null;
+  body.add(model);
+  capsule.visible=false;visor.visible=false;
+  modelMixer=new THREE.AnimationMixer(model);
+  const clipOf=fbx=>fbx.animations?.[0];
+  for(const [name,fbx] of [['idle',idleFBX],['walk',walkFBX],['run',runFBX]]){
+    const clip=clipOf(fbx);
+    if(clip)modelActions[name]=modelMixer.clipAction(clip);
+  }
+  activeModelAction=modelActions.idle||Object.values(modelActions)[0]||null;
+  activeModelAction?.play();
+}).catch(error=>console.warn('Could not load FBX character; using capsule fallback.',error));
+
+/* ================= estado ================= */
+const WALK=2.35,RUN=4.0,G=15,JUMP=5.8;
+const state={pos:new THREE.Vector3(),vel:new THREE.Vector3(),vy:0,grounded:true,walk:0,squash:0,runF:0};
+const cam={yaw:0,pitch:.2,dist:1.9,distGoal:1.9,shoulder:.42,pos:new THREE.Vector3()}; // shoulder > 0 = ombro direito
+let camInit=false,started=false;
+
+/* ================= input ================= */
+const keys=new Set();let touchRun=false;
+const stick={active:false,id:null,ox:0,oy:0,x:0,y:0};
+let lookId=null,mouseId=null,lx=0,ly=0;
+let gamepadIndex=null,lastPadJump=false,lastPadLB=false,lastL3Pressed=false,l3RunToggle=false,l3RunWasMoving=false,keyboardWeaponHeld=false;
+const stickEl=document.getElementById('stick'),knob=stickEl.querySelector('.knob');
+const wheelOverlay=document.getElementById('weapon-wheel'),wheelSlots=[...document.querySelectorAll('.wheel-slot')];
+let weaponWheelOpen=false,selectedWeapon=4,equippedWeapon=4;
+function selectWeapon(index){selectedWeapon=(index+wheelSlots.length)%wheelSlots.length;wheelSlots.forEach((slot,i)=>{const selected=i===selectedWeapon;slot.classList.toggle('selected',selected);slot.setAttribute('aria-pressed',String(selected));});const slot=wheelSlots[selectedWeapon];document.querySelector('[data-wheel-title]').textContent=slot.dataset.slotTitle;document.querySelector('[data-wheel-subtitle]').textContent=slot.dataset.slotSubtitle;}
+const radialSlots=[0,2,4,6,7,5,3,1];
+function selectWeaponFromStick(x,y){if(Math.hypot(x,y)<.4)return;const step=Math.PI*2/radialSlots.length,angle=(Math.atan2(x,-y)+Math.PI*2)%(Math.PI*2),currentSector=radialSlots.indexOf(selectedWeapon),currentAngle=currentSector*step,diff=Math.atan2(Math.sin(angle-currentAngle),Math.cos(angle-currentAngle));if(Math.abs(diff)>step/2+.08){const sector=Math.round(angle/step)%radialSlots.length;selectWeapon(radialSlots[sector]);}}
+function showWeaponWheel(show){if(show&&(!started||!window.__loadingDone))return;if(show){selectWeapon(equippedWeapon)}else if(weaponWheelOpen){if(wheelSlots[selectedWeapon].dataset.wheelPreview==='unarmed')equippedWeapon=selectedWeapon;else selectWeapon(equippedWeapon)}weaponWheelOpen=show;wheelOverlay.classList.toggle('open',show);wheelOverlay.setAttribute('aria-hidden',String(!show));el.style.filter=show?'url(#chromatic-aberration)':'';}
+wheelSlots.forEach((slot,i)=>slot.addEventListener('click',()=>{selectWeapon(i);showWeaponWheel(false)}));
+
+document.addEventListener('pointerlockchange',()=>document.body.classList.toggle('pointer-locked',document.pointerLockElement===el));
+addEventListener('gamepadconnected',e=>{gamepadIndex=e.gamepad.index;});
+addEventListener('gamepaddisconnected',e=>{if(gamepadIndex===e.gamepad.index)gamepadIndex=null;});
+
+addEventListener('keydown',e=>{
+  if(e.code==='Tab'){e.preventDefault();if(!keyboardWeaponHeld){keyboardWeaponHeld=true;showWeaponWheel(true)}return;}
+  if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();
+  if(!started){if(e.code==='Enter'||e.code==='Space'||e.code==='KeyA')start();return;}
+  keys.add(e.code);
+  if(e.code==='Space')tryJump();
+});
+addEventListener('keyup',e=>{keys.delete(e.code);if(e.code==='Tab'){keyboardWeaponHeld=false;if(!lastPadLB)showWeaponWheel(false)}});
+addEventListener('blur',()=>{keys.clear();keyboardWeaponHeld=false;lastPadLB=false;showWeaponWheel(false)});
+function tryJump(){if(state.grounded){state.vy=JUMP;state.grounded=false;}}
+
+el.addEventListener('pointerdown',e=>{
+  if(!started)return;
+  if(e.pointerType==='mouse'){
+    if(document.pointerLockElement!==el&&el.requestPointerLock){
+      try{const lockRequest=el.requestPointerLock();lockRequest?.catch?.(()=>{});}catch{}
+    }
+    mouseId=e.pointerId;lx=e.clientX;ly=e.clientY;return;
+  }
+  if(e.clientX<innerWidth*.45){ // joystick dinâmico (metade esquerda)
+    stick.active=true;stick.id=e.pointerId;stick.ox=e.clientX;stick.oy=e.clientY;stick.x=stick.y=0;
+    stickEl.style.left=e.clientX+'px';stickEl.style.top=e.clientY+'px';stickEl.classList.add('on');
+  }else{lookId=e.pointerId;lx=e.clientX;ly=e.clientY;}
+});
+addEventListener('mousemove',e=>{
+  if(started&&document.pointerLockElement===el){cam.yaw-=e.movementX*.0034;cam.pitch=clamp(cam.pitch+e.movementY*.003,-.12,.95);}
+});
+addEventListener('pointermove',e=>{
+  if((e.pointerId===mouseId||e.pointerId===lookId)&&document.pointerLockElement!==el){
+    const dx=e.clientX-lx,dy=e.clientY-ly;lx=e.clientX;ly=e.clientY;
+    if(started){
+      const sm=e.pointerType==='mouse'?.0034:.005, sp=e.pointerType==='mouse'?.003:.0045;
+      cam.yaw-=dx*sm;cam.pitch=clamp(cam.pitch+dy*sp,-.12,.95);
+    }
+  }else if(e.pointerId===stick.id&&stick.active){
+    let dx=e.clientX-stick.ox,dy=e.clientY-stick.oy;
+    const m=Math.hypot(dx,dy),R=52;
+    if(m>R){dx*=R/m;dy*=R/m;}
+    knob.style.transform=`translate(${dx}px,${dy}px)`;
+    stick.x=dx/R;stick.y=-dy/R;
+  }
+});
+const endPointer=e=>{
+  if(e.pointerId===mouseId)mouseId=null;
+  if(e.pointerId===lookId)lookId=null;
+  if(e.pointerId===stick.id){stick.active=false;stick.x=stick.y=0;
+    stickEl.classList.remove('on');knob.style.transform='translate(0,0)';}
+};
+addEventListener('pointerup',endPointer);
+addEventListener('pointercancel',endPointer);
+function bindHold(b,fn){
+  b.addEventListener('pointerdown',e=>{e.stopPropagation();fn(true);b.classList.add('active');});
+  ['pointerup','pointerleave','pointercancel'].forEach(t=>b.addEventListener(t,()=>{fn(false);b.classList.remove('active');}));
+}
+bindHold(document.getElementById('btn-run'),v=>touchRun=v);
+document.getElementById('btn-jump').addEventListener('pointerdown',e=>{e.stopPropagation();tryJump();});
+
+/* ================= intro ================= */
+function start(){
+  if(started)return;started=true;
+  document.body.classList.add('playing');
+  if(!isTouch&&el.requestPointerLock){
+    try{const lockRequest=el.requestPointerLock();lockRequest?.catch?.(()=>{});}catch{}
+  }
+  document.getElementById('intro').classList.add('hidden');
+}
+document.getElementById('btn-start').addEventListener('click',start);
+
+/* ================= loop ================= */
+const clock=new THREE.Clock();
+const fwd=new THREE.Vector3(),rgt=new THREE.Vector3(),dir=new THREE.Vector3(),
+      tgt=new THREE.Vector3(),des=new THREE.Vector3(),lookP=new THREE.Vector3();
+let fovNow=62;
+
+function frame(){
+  requestAnimationFrame(frame);
+  const rawDt=Math.min(clock.getDelta(),.05),t=clock.elapsedTime;
+
+  const wheelPads=navigator.getGamepads?.()||[];
+  const wheelPad=(gamepadIndex!==null&&wheelPads[gamepadIndex])||Array.from(wheelPads).find(Boolean);
+  const buttonPressed=b=>!!b&&(b.pressed||b.touched||b.value>.1);
+  const lbPressed=buttonPressed(wheelPad?.buttons?.[4])||buttonPressed(wheelPad?.buttons?.[5])||(wheelPad?.mapping!=='standard'&&buttonPressed(wheelPad?.buttons?.[6]));
+  if(lbPressed&&!lastPadLB)showWeaponWheel(true);
+  if(weaponWheelOpen&&wheelPad)selectWeaponFromStick(wheelPad.axes[2]||0,wheelPad.axes[3]||0);
+  if(weaponWheelOpen&&!lbPressed&&!keyboardWeaponHeld)showWeaponWheel(false);
+  lastPadLB=lbPressed;
+  const dt=rawDt*(weaponWheelOpen ? 0.2 : 1);
+
+  /* attract mode: câmera orbita sozinha até iniciar */
+  if(!started){cam.yaw+=dt*.12;cam.pitch=damp(cam.pitch,.16,2,dt);cam.dist=damp(cam.dist,3,2,dt);}
+  else cam.dist=damp(cam.dist,cam.distGoal,6,dt);
+
+  /* input → direção relativa à câmera */
+  let ix=0,iy=0;
+  if(!started){
+    const pads=navigator.getGamepads?.()||[];
+    const pad=(gamepadIndex!==null&&pads[gamepadIndex])||Array.from(pads).find(Boolean);
+    const pressed=!!pad?.buttons[0]?.pressed;
+    if(pressed&&!lastPadJump)start();
+    lastPadJump=pressed;
+  }
+  if(started){
+    if(stick.active){ix=stick.x;iy=stick.y;}
+    else{
+      ix=(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0);
+      iy=(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0);
+      const m=Math.hypot(ix,iy);if(m>1){ix/=m;iy/=m;}
+    }
+    const pads=navigator.getGamepads?.()||[];
+    const pad=(gamepadIndex!==null&&pads[gamepadIndex])||Array.from(pads).find(Boolean);
+    if(pad){
+      const dead=.16,ax=pad.axes[0]||0,ay=pad.axes[1]||0;
+      const scale=(v)=>Math.sign(v)*clamp((Math.abs(v)-dead)/(1-dead),0,1);
+      if(!stick.active&&Math.hypot(ax,ay)>dead){ix=scale(ax);iy=-scale(ay);}
+      const lookX=scale(pad.axes[2]||0),lookY=scale(pad.axes[3]||0);
+      if(!weaponWheelOpen){cam.yaw-=lookX*2.6*dt;cam.pitch=clamp(cam.pitch+lookY*2.0*dt,-.12,.95);}
+      const jumpPressed=!!pad.buttons[0]?.pressed;
+      if(jumpPressed&&!lastPadJump)tryJump();
+      lastPadJump=jumpPressed;
+      const l3Button=pad.buttons?.[pad.mapping==='standard'?10:8];
+      const l3Pressed=!!l3Button?.pressed;
+      if(l3Pressed&&!lastL3Pressed){l3RunToggle=!l3RunToggle;if(!l3RunToggle)l3RunWasMoving=false;}
+      lastL3Pressed=l3Pressed;
+    }else{lastPadJump=false;lastL3Pressed=false;}
+  }
+  const mag=clamp(Math.hypot(ix,iy),0,1);
+  if(l3RunToggle&&mag>=.05)l3RunWasMoving=true;
+  else if(l3RunToggle&&l3RunWasMoving){l3RunToggle=false;l3RunWasMoving=false;}
+  const padsNow=navigator.getGamepads?.()||[];
+  const activePad=(gamepadIndex!==null&&padsNow[gamepadIndex])||Array.from(padsNow).find(Boolean);
+  const running=(keys.has('ShiftLeft')||keys.has('ShiftRight')||touchRun||l3RunToggle)&&mag>0;
+
+  fwd.set(-Math.sin(cam.yaw),0,-Math.cos(cam.yaw));
+  rgt.set(Math.cos(cam.yaw),0,-Math.sin(cam.yaw));
+  dir.set(0,0,0).addScaledVector(fwd,iy).addScaledVector(rgt,ix);
+
+  const maxs=running?RUN:WALK,ctrl=state.grounded?(mag<.05?18:8):2.5;
+  state.vel.x=damp(state.vel.x,dir.x*mag*maxs,ctrl,dt);
+  state.vel.z=damp(state.vel.z,dir.z*mag*maxs,ctrl,dt);
+  state.pos.x+=state.vel.x*dt;state.pos.z+=state.vel.z*dt;
+
+  /* gravidade / pulo */
+  state.vy-=G*dt;state.pos.y+=state.vy*dt;
+  if(state.pos.y<=0){
+    if(!state.grounded&&state.vy<-4)state.squash=clamp(-state.vy/11,0,1);
+    state.pos.y=0;state.vy=0;state.grounded=true;
+  }
+  const speed=Math.hypot(state.vel.x,state.vel.z);
+
+  /* orientação + animação procedural */
+  const oldYaw=player.rotation.y;
+  if(speed>.4)player.rotation.y=dampAngle(player.rotation.y,Math.atan2(state.vel.x,state.vel.z),6.3,dt);
+  const turnRate=(player.rotation.y-oldYaw)/Math.max(dt,1e-4);
+  state.walk+=speed*dt*2.1;
+  state.squash=damp(state.squash,0,7,dt);
+  state.runF=damp(state.runF,clamp((speed-WALK)/(RUN-WALK),0,1),6,dt);
+  const k=clamp(speed/RUN,0,1);
+  if(modelMixer){
+    body.position.y=0;body.rotation.set(0,0,0);body.scale.set(1,1,1);
+  }else{
+    body.position.y=Math.sin(state.walk*2)*.05*k*(state.grounded?1:0);
+    body.rotation.x=damp(body.rotation.x,k*.17*(state.grounded?1:.35),8,dt);
+    body.rotation.z=damp(body.rotation.z,clamp(-turnRate*.07,-.22,.22)+(state.grounded&&speed<.2?Math.sin(t*1.4)*.02:0),8,dt);
+    body.scale.set(1+state.squash*.22,1-state.squash*.26,1+state.squash*.22);
+  }
+  if(modelMixer){
+    if(modelHead)modelHead.rotation.y-=headYaw;
+    const nextAction=speed<.25?(modelActions.idle||modelActions.walk):(running?(modelActions.run||modelActions.walk):(modelActions.walk||modelActions.run));
+    if(nextAction&&nextAction!==activeModelAction){
+      nextAction.reset().play();
+      activeModelAction?.crossFadeTo(nextAction,.35,false);
+      activeModelAction=nextAction;
+    }
+    modelMixer.update(dt);
+    if(modelHead){
+      let viewYaw=cam.yaw+Math.PI-player.rotation.y;
+      viewYaw=Math.atan2(Math.sin(viewYaw),Math.cos(viewYaw));
+      const limit=THREE.MathUtils.degToRad(75);
+      headYaw=damp(headYaw,clamp(viewYaw,-limit,limit),8,dt);
+      modelHead.rotation.y+=headYaw;
+    }
+  }
+  player.position.copy(state.pos);
+
+  /* câmera de ombro (GTA-like) */
+  tgt.set(state.pos.x,state.pos.y+1.45,state.pos.z);
+  const cp=Math.cos(cam.pitch),sp=Math.sin(cam.pitch);
+  des.set(tgt.x+Math.sin(cam.yaw)*cp*cam.dist,tgt.y+sp*cam.dist,tgt.z+Math.cos(cam.yaw)*cp*cam.dist);
+  des.addScaledVector(rgt,cam.shoulder);
+  des.y=Math.max(des.y,.32);
+  if(!camInit){cam.pos.copy(des);camInit=true;}
+  cam.pos.lerp(des,1-Math.exp(-13*dt));
+  camera.position.copy(cam.pos);
+  lookP.copy(tgt).addScaledVector(rgt,.26);
+  camera.lookAt(lookP);
+  sky.position.copy(camera.position);
+
+  /* FOV dinâmico no sprint */
+  fovNow=damp(fovNow,62+state.runF*9,6,dt);
+  if(Math.abs(fovNow-camera.fov)>.01){camera.fov=fovNow;camera.updateProjectionMatrix();}
+
+  /* sol acompanha o jogador (sombras nítidas sempre) */
+  sun.position.set(state.pos.x+sunDir.x*40,sunDir.y*40,state.pos.z+sunDir.z*40);
+  sun.target.position.set(state.pos.x,0,state.pos.z);sun.target.updateMatrixWorld();
+
+  renderer.render(scene,camera);
+  if(!window.__gameRendered){window.__gameRendered=true;window.__finishLoading?.();}
+}
+frame();
+
+addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+  renderer.setPixelRatio(Math.min(devicePixelRatio,isTouch?1.8:2));
+});
+</script>
+</body>
+</html>
